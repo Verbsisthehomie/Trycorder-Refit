@@ -1,0 +1,8 @@
+{
+  "name": "Trycorder LCARS",
+  "description": "Star Trek LCARS-styled Android Tricorder featuring live hardware environmental sensors, synthesized LCARS audio effects, voice command recognition, communications, shield & weapons controls, tactical viewscreen, and server management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

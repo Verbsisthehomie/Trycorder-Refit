@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Trycorder LCARS</string>
+    <string name="header_title">TRYCORDER</string>
+    <string name="header_subtitle">LCARS SYSTEM</string>
+
+    <string name="btn_sound">SOUND</string>
+    <string name="btn_sound_muted">MUTED</string>
+    <string name="btn_start">START</string>
+    <string name="btn_stop">STOP</string>
+    <string name="btn_setup">SETUP</string>
+
+    <string name="btn_snap">SNAP</string>
+    <string name="btn_record">RECORD</string>
+    <string name="btn_recording">REC ON</string>
+    <string name="btn_voice">VOICE</string>
+    <string name="btn_listening">LISTEN</string>
+    <string name="btn_logs_shortcut">LOGS</string>
+
+    <string name="module_sensors">SENSORS</string>
+    <string name="module_comm">COMM</string>
+    <string name="module_shield">SHIELD</string>
+    <string name="module_fire">FIRE</string>
+    <string name="module_transp">TRANSP</string>
+    <string name="module_tractor">TRACTOR</string>
+    <string name="module_motor">MOTOR</string>
+    <string name="module_viewer">VIEWER</string>
+    <string name="module_logs">LOGS</string>
+    <string name="module_mode">MODE</string>
+
+    <string name="status_system_online">SYSTEM ONLINE</string>
+    <string name="status_system_standby">SYSTEM STANDBY</string>
+    <string name="status_sector_default">SECTOR 001G</string>
+    <string name="active_module_prefix">ACTIVE MODULE: %1$s</string>
+
+    <string name="sensor_array_active">ENVIRONMENTAL SENSOR ARRAY - ACTIVE</string>
+    <string name="sensor_array_paused">ENVIRONMENTAL SENSOR ARRAY - STANDBY</string>
+    <string name="sensor_temperature">TEMPERATURE</string>
+    <string name="sensor_pressure">ATMOSPHERIC PRESSURE</string>
+    <string name="sensor_light">LIGHT INTENSITY</string>
+    <string name="sensor_magnetic">MAGNETIC FIELD</string>
+    <string name="sensor_gravity">GRAVITY WELL</string>
+    <string name="sensor_orientation_title">ORIENTATION DATA</string>
+    <string name="sensor_alpha">ALPHA</string>
+    <string name="sensor_beta">BETA</string>
+    <string name="sensor_gamma">GAMMA</string>
+    <string name="sensor_live_badge">HW LIVE</string>
+    <string name="sensor_est_badge">SIM EST</string>
+    <string name="sensor_footer_scanning">SCANNING...</string>
+    <string name="sensor_footer_paused">SCANNER PAUSED</string>
+    <string name="sensor_footer_meta">RESOLUTION: HIGH | INTERVAL: 1.0s</string>
+
+    <string name="comm_array_active">COMMUNICATIONS ARRAY - ACTIVE</string>
+    <string name="comm_frequency_control">FREQUENCY CONTROL</string>
+    <string name="comm_transmission_status">TRANSMISSION STATUS</string>
+    <string name="comm_status_transmitting">TRANSMITTING</string>
+    <string name="comm_status_standby">STANDBY</string>
+    <string name="comm_btn_transmit">TRANSMIT</string>
+    <string name="comm_btn_receive">RECEIVE</string>
+    <string name="comm_message_log">MESSAGE LOG</string>
+    <string name="comm_footer">COMMUNICATIONS ARRAY OPERATIONAL | SIGNAL: EXCELLENT</string>
+
+    <string name="shield_system_active">SHIELD GENERATOR SYSTEM - ACTIVE</string>
+    <string name="shield_system_standby">SHIELD GENERATOR SYSTEM - LOWERED</string>
+    <string name="shield_status_title">SHIELD STATUS</string>
+    <string name="shield_structural_integrity">STRUCTURAL INTEGRITY</string>
+    <string name="shield_frequency">FREQUENCY</string>
+    <string name="shield_power_draw">POWER DRAW</string>
+    <string name="shield_btn_raise">RAISE</string>
+    <string name="shield_btn_lower">LOWER</string>
+    <string name="shield_btn_modulate">MODULATE</string>
+    <string name="shield_sectors_title">SHIELD SECTORS</string>
+    <string name="shield_footer">SHIELD GENERATORS ONLINE | ALL SYSTEMS NOMINAL</string>
+
+    <string name="fire_weapons_armed">WEAPONS SYSTEMS - ARMED</string>
+    <string name="fire_phaser_array">PHASER ARRAY</string>
+    <string name="fire_charge_status">CHARGE STATUS</string>
+    <string name="fire_photon_torpedoes">PHOTON TORPEDOES</string>
+    <string name="fire_ready_to_fire">READY TO FIRE</string>
+    <string name="fire_target_acquisition">TARGET ACQUISITION</string>
+    <string name="fire_target_locked">TARGET LOCKED</string>
+    <string name="fire_no_target">NO TARGET</string>
+    <string name="fire_btn_lock">LOCK TARGET</string>
+    <string name="fire_btn_release">CLEAR LOCK</string>
+    <string name="fire_btn_phasers">FIRE PHASERS</string>
+    <string name="fire_btn_torpedo">LAUNCH TORPEDO</string>
+    <string name="fire_btn_recharge">RECHARGE</string>
+    <string name="fire_targeting_computer">TARGETING COMPUTER</string>
+    <string name="fire_range_label">RANGE:</string>
+    <string name="fire_bearing_label">BEARING:</string>
+    <string name="fire_lock_time_label">LOCK TIME:</string>
+    <string name="fire_warning_armed">WEAPONS SYSTEMS ARMED</string>
+
+    <string name="server_title">SERVER MANAGEMENT SYSTEM</string>
+    <string name="server_subtitle">STARSHIP COMPUTER NETWORK - ACTIVE</string>
+    <string name="server_available">AVAILABLE SERVERS</string>
+    <string name="server_btn_add">ADD</string>
+    <string name="server_btn_cancel">CANCEL</string>
+    <string name="server_btn_confirm">CONFIRM</string>
+    <string name="server_btn_connect">CONNECT</string>
+    <string name="server_btn_connecting">CONNECTING...</string>
+    <string name="server_btn_disconnect">DISCONNECT</string>
+    <string name="server_placeholder_name">Server Name</string>
+    <string name="server_placeholder_host">Host/IP</string>
+    <string name="server_placeholder_port">Port (22)</string>
+    <string name="server_placeholder_user">Username</string>
+    <string name="server_cpu">CPU USAGE</string>
+    <string name="server_memory">MEMORY</string>
+    <string name="server_disk">DISK</string>
+    <string name="server_uptime">UPTIME</string>
+    <string name="server_last_connection">LAST CONNECTION</string>
+    <string name="server_controls">SERVER CONTROLS</string>
+    <string name="server_btn_restart">RESTART</string>
+    <string name="server_btn_reboot">REBOOT</string>
+    <string name="server_btn_shutdown">SHUTDOWN</string>
+    <string name="server_awaiting">AWAITING CONNECTION COMMAND</string>
+    <string name="server_establishing">ESTABLISHING CONNECTION...</string>
+    <string name="server_select_prompt">SELECT A SERVER TO VIEW DETAILS</string>
+
+    <string name="transp_header">TRANSPORTER SYSTEM - OPERATIONAL</string>
+    <string name="transp_btn_energize">ENERGIZE</string>
+    <string name="transp_btn_lock_pattern">LOCK PATTERN</string>
+    <string name="transp_buffer_label">PATTERN BUFFER INTEGRITY</string>
+
+    <string name="tractor_header_standby">TRACTOR BEAM SYSTEM - STANDBY</string>
+    <string name="tractor_header_engaged">TRACTOR BEAM SYSTEM - ENGAGED</string>
+    <string name="tractor_btn_engage">ENGAGE BEAM</string>
+    <string name="tractor_btn_disengage">DISENGAGE</string>
+    <string name="tractor_emitter_output">EMITTER OUTPUT</string>
+
+    <string name="motor_header">MOTOR CONTROL - READY</string>
+    <string name="motor_warp_factor">WARP DRIVE FACTOR</string>
+    <string name="motor_btn_engage">ENGAGE WARP</string>
+    <string name="motor_btn_impulse">ALL STOP</string>
+
+    <string name="viewer_header">VIEWSCREEN - ONLINE</string>
+    <string name="viewer_btn_scan">SWEEP SECTOR</string>
+    <string name="viewer_contacts">DETECTED CONTACTS</string>
+
+    <string name="logs_header">SYSTEM LOGS - AVAILABLE</string>
+    <string name="logs_btn_clear">CLEAR LOGS</string>
+    <string name="logs_empty">NO TELEMETRY EVENTS RECORDED</string>
+
+    <string name="setup_dialog_title">LCARS SYSTEM CONFIGURATION</string>
+    <string name="setup_alert_level">ALERT CONDITION</string>
+    <string name="setup_voice_commands">VOICE COMMANDS</string>
+    <string name="setup_voice_help">Say: \"Computer fire\", \"shields\", \"beam\", \"warp\", \"scan\", \"hail\", \"yellow alert\", \"red alert\", or \"cloak\".</string>
+    <string name="setup_close">CLOSE</string>
+    <string name="voice_permission_denied">MICROPHONE ACCESS REQUIRED FOR VOICE COMMANDS</string>
+    <string name="voice_unavailable">SPEECH RECOGNITION UNAVAILABLE ON DEVICE</string>
+
+    <!-- Wi-Fi LAN Subspace Comms -->
+    <string name="comm_lan_title">WI-FI LAN SUBSPACE LINK</string>
+    <string name="comm_lan_active">LAN LINK ONLINE</string>
+    <string name="comm_lan_offline">LAN LINK OFFLINE</string>
+    <string name="comm_lan_peers">NEARBY UNITS ON WI-FI</string>
+    <string name="comm_lan_no_peers">SCANNING WI-FI FOR OTHER TRYCORDER UNITS…</string>
+    <string name="comm_lan_callsign_label">UNIT CALLSIGN</string>
+    <string name="comm_lan_message_hint">Transmit message to Wi-Fi units…</string>
+    <string name="comm_btn_hail">HAIL LAN</string>
+    <string name="comm_squelch_match">FREQ MATCH</string>
+    <string name="comm_squelch_all">ALL CHANNELS</string>
+
+    <!-- Local Audio Poweramp-style Deck -->
+    <string name="module_audio">AUDIO</string>
+    <string name="btn_audio_shortcut">AUDIO</string>
+    <string name="audio_header">SONIC DECK // POWERAMP DSP ENGINE</string>
+    <string name="audio_btn_load">LOAD AUDIO</string>
+    <string name="audio_btn_eq">EQ DSP</string>
+    <string name="audio_btn_tone">TONE / GAIN</string>
+    <string name="audio_btn_queue">QUEUE</string>
+    <string name="audio_empty_title">NO LOCAL AUDIO LOADED</string>
+    <string name="audio_empty_subtitle">Tap LOAD AUDIO to select MP3, FLAC, WAV, or M4A tracks from your device.</string>
+    <string name="audio_bass_label">BASS BOOST</string>
+    <string name="audio_virtualizer_label">STEREO EXPAND</string>
+    <string name="audio_preamp_label">PREAMP GAIN</string>
+    <string name="audio_speed_label">TEMPO / SPEED</string>
+    <string name="audio_eq_presets">DSP PRESETS</string>
+    <string name="audio_btn_clear_queue">CLEAR</string>
+</resources>
