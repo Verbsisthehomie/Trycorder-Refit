@@ -10,22 +10,38 @@ enum class LcarsColorVariant {
     GRAY
 }
 
+enum class ModuleCategory(val label: String) {
+    ALL("ALL"),
+    FAV("★ FAV"),
+    RF_NET("RF/NET"),
+    AUDIO("SONIC"),
+    TACTICAL("TAC")
+}
+
 enum class TrycorderModule(
     val id: String,
     val label: String,
-    val colorVariant: LcarsColorVariant
+    val colorVariant: LcarsColorVariant,
+    val category: ModuleCategory
 ) {
-    SENSORS("sensors", "SENSORS", LcarsColorVariant.GOLD),
-    COMM("comm", "COMM", LcarsColorVariant.BLUEY),
-    AUDIO("audio", "AUDIO", LcarsColorVariant.BUTTERSCOTCH),
-    SHIELD("shield", "SHIELD", LcarsColorVariant.MARS),
-    FIRE("fire", "FIRE", LcarsColorVariant.MARS),
-    TRANSP("transp", "TRANSP", LcarsColorVariant.VIOLET),
-    TRACTOR("tractor", "TRACTOR", LcarsColorVariant.BLUE),
-    MOTOR("motor", "MOTOR", LcarsColorVariant.BLUEY),
-    VIEWER("viewer", "VIEWER", LcarsColorVariant.VIOLET),
-    LOGS("logs", "LOGS", LcarsColorVariant.BUTTERSCOTCH),
-    MODE("mode", "MODE", LcarsColorVariant.GRAY)
+    SENSORS("sensors", "SENSORS", LcarsColorVariant.GOLD, ModuleCategory.TACTICAL),
+    SPECTRUM("spectrum", "SPECTRUM", LcarsColorVariant.BLUEY, ModuleCategory.AUDIO),
+    NETMON("netmon", "NETMON", LcarsColorVariant.BLUEY, ModuleCategory.RF_NET),
+    TERM("term", "TERM", LcarsColorVariant.BLUE, ModuleCategory.RF_NET),
+    RFSCAN("rfscan", "BT/LORA", LcarsColorVariant.VIOLET, ModuleCategory.RF_NET),
+    WARDRIVE("wardrive", "WARDRV", LcarsColorVariant.MARS, ModuleCategory.RF_NET),
+    MAPS("maps", "MAPS", LcarsColorVariant.GOLD, ModuleCategory.RF_NET),
+    FREQGEN("freqgen", "FREQGEN", LcarsColorVariant.BUTTERSCOTCH, ModuleCategory.AUDIO),
+    COMM("comm", "COMM", LcarsColorVariant.BLUEY, ModuleCategory.RF_NET),
+    AUDIO("audio", "AUDIO", LcarsColorVariant.BUTTERSCOTCH, ModuleCategory.AUDIO),
+    SHIELD("shield", "SHIELD", LcarsColorVariant.MARS, ModuleCategory.TACTICAL),
+    FIRE("fire", "FIRE", LcarsColorVariant.MARS, ModuleCategory.TACTICAL),
+    TRANSP("transp", "TRANSP", LcarsColorVariant.VIOLET, ModuleCategory.TACTICAL),
+    TRACTOR("tractor", "TRACTOR", LcarsColorVariant.BLUE, ModuleCategory.TACTICAL),
+    MOTOR("motor", "MOTOR", LcarsColorVariant.BLUEY, ModuleCategory.TACTICAL),
+    VIEWER("viewer", "VIEWER", LcarsColorVariant.VIOLET, ModuleCategory.TACTICAL),
+    LOGS("logs", "LOGS", LcarsColorVariant.BUTTERSCOTCH, ModuleCategory.TACTICAL),
+    MODE("mode", "MODE", LcarsColorVariant.GRAY, ModuleCategory.TACTICAL)
 }
 
 enum class AlertLevel(val label: String) {
@@ -208,6 +224,8 @@ data class LocalAudioState(
 
 data class TrycorderUiState(
     val currentModule: TrycorderModule = TrycorderModule.SENSORS,
+    val selectedCategory: ModuleCategory = ModuleCategory.ALL,
+    val favoriteModuleIds: Set<String> = setOf("sensors", "spectrum", "wardrive", "maps", "netmon", "term"),
     val soundEnabled: Boolean = true,
     val isScanning: Boolean = true,
     val isRecording: Boolean = false,
@@ -244,6 +262,16 @@ data class TrycorderUiState(
 
     // Local Audio Poweramp-style Deck
     val audioState: LocalAudioState = LocalAudioState(),
+
+    // Advanced Diagnostics, RF, Wardriving, Maps, Frequency Generator & Spectral Analyzer
+    val netMon: NetMonState = NetMonState(),
+    val terminal: TerminalState = TerminalState(),
+    val rfScan: RfScanState = RfScanState(),
+    val loraConsole: LoraConsoleState = LoraConsoleState(),
+    val wardrive: WardriveState = WardriveState(),
+    val maps: MapsState = MapsState(),
+    val freqGen: FreqGenState = FreqGenState(),
+    val spectrum: SpectrumState = SpectrumState(),
 
     // Shields
     val shieldStrength: Int = 75,

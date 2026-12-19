@@ -177,4 +177,20 @@
     <string name="audio_speed_label">TEMPO / SPEED</string>
     <string name="audio_eq_presets">DSP PRESETS</string>
     <string name="audio_btn_clear_queue">CLEAR</string>
+
+    <!-- Network Monitor, Terminal, RF/BT/LoRa, Wardriving, Maps & Frequency Generator -->
+    <string name="btn_wardrive_shortcut">WARDRV</string>
+    <string name="netmon_header">NETWORK MONITOR // LIVE TELEMETRY</string>
+    <string name="term_header">LCARS POSIX SHELL // ANDROID SH</string>
+    <string name="term_sandbox_note">Runs native Android /system/bin/sh + built-in diagnostics (dns, portscan). Full downloadable Termux ELF repositories cannot be embedded due to Android W^X &amp; Play DCL security policies.</string>
+    <string name="rf_header">RF SPECTRUM // BLUETOOTH &amp; LORA</string>
+    <string name="wardrive_header">WARDRIVING ARRAY // WIGLE v1.4</string>
+    <string name="maps_header">TACTICAL CARTOGRAPHY // GOOGLE MAPS</string>
+    <string name="freqgen_header">PRECISION SIGNAL GENERATOR // PCM</string>
+    <string name="perm_bt_denied">BLUETOOTH &amp; LOCATION ACCESS REQUIRED FOR RF SCANNING</string>
+    <string name="perm_location_denied">FOREGROUND LOCATION REQUIRED FOR GPS &amp; WARDRIVING</string>
+    <string name="wigle_export_success">WIGLE v1.4 CSV EXPORTED SUCCESSFULLY</string>
+    <string name="wigle_export_failed">FAILED TO WRITE WIGLE CSV FILE</string>
+    <string name="spectrum_header">SPECTRAL ANALYZER // 2048-PT FFT &amp; dB SPL</string>
+    <string name="perm_spectrum_mic_denied">MICROPHONE ACCESS REQUIRED FOR LIVE FFT SPECTRAL ANALYZER</string>
 </resources>

@@ -29,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,7 @@ import androidx.compose.ui.window.Dialog
 import com.trycorder.lcars.R
 import com.trycorder.lcars.model.AlertLevel
 import com.trycorder.lcars.model.LcarsColorVariant
+import com.trycorder.lcars.model.ModuleCategory
 import com.trycorder.lcars.model.TrycorderModule
 import com.trycorder.lcars.model.TrycorderUiState
 import com.trycorder.lcars.ui.components.BlinkingIndicatorDot
@@ -60,14 +64,21 @@ import com.trycorder.lcars.ui.components.LcarsSweptElbow
 import com.trycorder.lcars.ui.screens.modules.AudioModuleScreen
 import com.trycorder.lcars.ui.screens.modules.CommModuleScreen
 import com.trycorder.lcars.ui.screens.modules.FireModuleScreen
+import com.trycorder.lcars.ui.screens.modules.FreqGenModuleScreen
 import com.trycorder.lcars.ui.screens.modules.LogsModuleScreen
+import com.trycorder.lcars.ui.screens.modules.MapsModuleScreen
 import com.trycorder.lcars.ui.screens.modules.MotorModuleScreen
+import com.trycorder.lcars.ui.screens.modules.NetMonModuleScreen
+import com.trycorder.lcars.ui.screens.modules.RfScanModuleScreen
 import com.trycorder.lcars.ui.screens.modules.SensorModuleScreen
 import com.trycorder.lcars.ui.screens.modules.ServerModuleScreen
 import com.trycorder.lcars.ui.screens.modules.ShieldModuleScreen
+import com.trycorder.lcars.ui.screens.modules.SpectrumModuleScreen
+import com.trycorder.lcars.ui.screens.modules.TerminalModuleScreen
 import com.trycorder.lcars.ui.screens.modules.TractorModuleScreen
 import com.trycorder.lcars.ui.screens.modules.TransporterModuleScreen
 import com.trycorder.lcars.ui.screens.modules.ViewerModuleScreen
+import com.trycorder.lcars.ui.screens.modules.WardriveModuleScreen
 import com.trycorder.lcars.ui.theme.LcarsBlack
 import com.trycorder.lcars.ui.theme.LcarsButterscotch
 import com.trycorder.lcars.ui.theme.LcarsCyan
@@ -85,8 +96,15 @@ import com.trycorder.lcars.viewmodel.TrycorderViewModel
 fun TrycorderScreen(
     state: TrycorderUiState,
     viewModel: TrycorderViewModel,
+    hasLocationPermission: Boolean,
     onVoiceTrigger: () -> Unit,
     onPickAudioFiles: () -> Unit,
+    onRequestBluetoothScan: () -> Unit,
+    onConnectBleLora: (address: String, name: String) -> Unit,
+    onRequestWardriveToggle: () -> Unit,
+    onRequestLocationPermission: () -> Unit,
+    onExportWigleCsv: () -> Unit,
+    onToggleSpectrumAnalyzer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(enabled = state.currentModule != TrycorderModule.SENSORS) {
@@ -241,8 +259,54 @@ fun TrycorderScreen(
             }
 
             // =====================================================================
+            // LCARS RAIL CATEGORY FILTER STRIP (ALL / ★ FAV / RF/NET / SONIC / TAC)
+            // =====================================================================
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 5.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ModuleCategory.entries.forEach { cat ->
+                    val isSelected = state.selectedCategory == cat
+                    val pillColor = when (cat) {
+                        ModuleCategory.ALL -> LcarsButterscotch
+                        ModuleCategory.FAV -> LcarsGold
+                        ModuleCategory.RF_NET -> LcarsCyan
+                        ModuleCategory.AUDIO -> LcarsViolet
+                        ModuleCategory.TACTICAL -> LcarsMars
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (isSelected) pillColor else LcarsPanelBg)
+                            .border(1.dp, pillColor.copy(alpha = 0.8f), CircleShape)
+                            .clickable { viewModel.selectModuleCategory(cat) }
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .testTag("category_tab_${cat.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = cat.label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = if (isSelected) LcarsBlack else pillColor
+                        )
+                    }
+                }
+            }
+
+            // =====================================================================
             // MIDDLE SECTION: LEFT LCARS RAIL + MAIN TACTICAL VIEWPORT
             // =====================================================================
+            val visibleModules = when (state.selectedCategory) {
+                ModuleCategory.ALL -> TrycorderModule.entries
+                ModuleCategory.FAV -> TrycorderModule.entries.filter { it.id in state.favoriteModuleIds }
+                    .ifEmpty { listOf(TrycorderModule.SENSORS) }
+                else -> TrycorderModule.entries.filter { it.category == state.selectedCategory }
+            }
+
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -256,9 +320,10 @@ fun TrycorderScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    TrycorderModule.entries.forEachIndexed { idx, module ->
+                    visibleModules.forEachIndexed { idx, module ->
+                        val isFav = module.id in state.favoriteModuleIds
                         LcarsRailButton(
-                            indexLabel = String.format("%02d", idx + 1),
+                            indexLabel = if (isFav) "★${String.format("%02d", idx + 1)}" else String.format("%02d", idx + 1),
                             label = module.label,
                             colorVariant = module.colorVariant,
                             selected = state.currentModule == module,
@@ -294,20 +359,43 @@ fun TrycorderScreen(
                             style = MaterialTheme.typography.titleLarge,
                             color = frameAccent,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                        LcarsStatusChip(
-                            label = if (state.lanEnabled && state.lanPeers.isNotEmpty()) {
-                                "WIFI:${state.lanPeers.size}"
-                            } else {
-                                state.alertLevel.label
-                            },
-                            color = when {
-                                state.alertLevel == AlertLevel.RED -> LcarsMars
-                                state.alertLevel == AlertLevel.YELLOW -> LcarsGold
-                                else -> LcarsStatusGreen
+                        val isPinned = state.currentModule.id in state.favoriteModuleIds
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (isPinned) LcarsGold.copy(alpha = 0.25f) else LcarsPanelBg)
+                                    .border(1.dp, if (isPinned) LcarsGold else LcarsMutedText, CircleShape)
+                                    .clickable { viewModel.toggleFavoriteModule(state.currentModule) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .testTag("favorite_pin_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isPinned) "★ FAV" else "☆ PIN",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    color = if (isPinned) LcarsGold else LcarsMutedText
+                                )
                             }
-                        )
+                            LcarsStatusChip(
+                                label = if (state.lanEnabled && state.lanPeers.isNotEmpty()) {
+                                    "WIFI:${state.lanPeers.size}"
+                                } else {
+                                    state.alertLevel.label
+                                },
+                                color = when {
+                                    state.alertLevel == AlertLevel.RED -> LcarsMars
+                                    state.alertLevel == AlertLevel.YELLOW -> LcarsGold
+                                    else -> LcarsStatusGreen
+                                }
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -337,6 +425,73 @@ fun TrycorderScreen(
                                     TrycorderModule.SENSORS -> SensorModuleScreen(
                                         sensors = state.sensors,
                                         isScanning = state.isScanning
+                                    )
+                                    TrycorderModule.SPECTRUM -> SpectrumModuleScreen(
+                                        spectrum = state.spectrum,
+                                        onToggleAnalyzer = onToggleSpectrumAnalyzer,
+                                        onToggleFreeze = viewModel::toggleSpectrumFreeze,
+                                        onResetPeak = viewModel::resetSpectrumPeak,
+                                        onSetGainBoostDb = viewModel::setSpectrumGainBoostDb,
+                                        onOpenFreqGen = { viewModel.selectModule(TrycorderModule.FREQGEN) }
+                                    )
+                                    TrycorderModule.NETMON -> NetMonModuleScreen(
+                                        netMon = state.netMon,
+                                        onProbeTargetChange = viewModel::updateNetMonProbeTarget,
+                                        onRunProbe = viewModel::runNetworkProbe,
+                                        onSweepLan = viewModel::sweepLanSubnet
+                                    )
+                                    TrycorderModule.TERM -> TerminalModuleScreen(
+                                        terminal = state.terminal,
+                                        onExecuteCommand = viewModel::executeTerminalCommand,
+                                        onCancelCommand = viewModel::cancelTerminalCommand,
+                                        onClearTerminal = viewModel::clearTerminal
+                                    )
+                                    TrycorderModule.RFSCAN -> RfScanModuleScreen(
+                                        rfState = state.rfScan,
+                                        loraConsole = state.loraConsole,
+                                        onStartScan = onRequestBluetoothScan,
+                                        onStopScan = viewModel::stopRfScan,
+                                        onRefreshUsbLora = viewModel::refreshUsbLora,
+                                        onSelectLoraBand = viewModel::selectLoraBand,
+                                        onClearDevices = viewModel::clearRfDevices,
+                                        onConnectBleNode = onConnectBleLora,
+                                        onConnectUsbDevice = viewModel::connectUsbLoraDevice,
+                                        onDisconnectConsole = viewModel::disconnectLoraConsole,
+                                        onSendLoraPayload = viewModel::sendLoraPayload,
+                                        onClearLoraConsole = viewModel::clearLoraConsole
+                                    )
+                                    TrycorderModule.WARDRIVE -> WardriveModuleScreen(
+                                        wardrive = state.wardrive,
+                                        btCount = state.rfScan.bluetoothDevices.size,
+                                        onToggleWardrive = onRequestWardriveToggle,
+                                        onSaveSession = viewModel::saveCurrentWardriveSession,
+                                        onLoadSessionToMap = viewModel::loadWardriveSessionToMap,
+                                        onDeleteSession = viewModel::deleteWardriveSession,
+                                        onExportWigleCsv = onExportWigleCsv,
+                                        onOpenOnMap = { viewModel.selectModule(TrycorderModule.MAPS) },
+                                        onClearSession = viewModel::clearWardriveSession,
+                                        onSelectBand = viewModel::setWardriveBand,
+                                        onSelectFilter = viewModel::setWardriveFilter,
+                                        onSearchChange = viewModel::setWardriveSearch
+                                    )
+                                    TrycorderModule.MAPS -> MapsModuleScreen(
+                                        mapsState = state.maps,
+                                        gps = state.wardrive.gps,
+                                        wardriveAps = state.wardrive.accessPoints,
+                                        hasLocationPermission = hasLocationPermission,
+                                        onRequestLocation = onRequestLocationPermission,
+                                        onSelectMapMode = viewModel::selectMapMode,
+                                        onToggleWardrivePins = viewModel::toggleMapWardrivePins
+                                    )
+                                    TrycorderModule.FREQGEN -> FreqGenModuleScreen(
+                                        freqGen = state.freqGen,
+                                        onToggleOutput = viewModel::toggleFreqGenOutput,
+                                        onSetFrequency = viewModel::setFreqGenFrequency,
+                                        onSetWaveform = viewModel::setFreqGenWaveform,
+                                        onSetAmplitude = viewModel::setFreqGenAmplitude,
+                                        onStartSweep = viewModel::startFreqGenSweep,
+                                        onSetSweepStart = viewModel::setFreqGenSweepStart,
+                                        onSetSweepEnd = viewModel::setFreqGenSweepEnd
                                     )
                                     TrycorderModule.COMM -> CommModuleScreen(
                                         frequency = state.commFrequency,
@@ -466,12 +621,18 @@ fun TrycorderScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LcarsButton(
-                        text = stringResource(R.string.btn_snap),
-                        onClick = { viewModel.captureTelemetrySnapshot() },
-                        colorVariant = LcarsColorVariant.BUTTERSCOTCH,
+                        text = stringResource(R.string.btn_wardrive_shortcut),
+                        onClick = {
+                            viewModel.selectModule(TrycorderModule.WARDRIVE)
+                            if (!state.wardrive.isActive) {
+                                onRequestWardriveToggle()
+                            }
+                        },
+                        colorVariant = if (state.wardrive.isActive) LcarsColorVariant.MARS else LcarsColorVariant.GOLD,
                         compact = true,
+                        selected = state.wardrive.isActive || state.currentModule == TrycorderModule.WARDRIVE,
                         modifier = Modifier.weight(1f),
-                        testTag = "bottom_snap_button"
+                        testTag = "bottom_wardrive_button"
                     )
                     LcarsButton(
                         text = stringResource(if (state.isRecording) R.string.btn_recording else R.string.btn_record),

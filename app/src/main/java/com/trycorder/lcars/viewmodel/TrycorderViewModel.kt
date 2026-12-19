@@ -5,24 +5,40 @@ import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.trycorder.lcars.audio.AudioSpectrumAnalyzer
+import com.trycorder.lcars.audio.FrequencyGeneratorEngine
 import com.trycorder.lcars.audio.LcarsAudioEngine
 import com.trycorder.lcars.audio.LocalAudioPlayerEngine
+import com.trycorder.lcars.data.LocalPersistenceRepository
 import com.trycorder.lcars.model.AlertLevel
 import com.trycorder.lcars.model.CommMessage
 import com.trycorder.lcars.model.EqPreset
+import com.trycorder.lcars.model.LcarsMapMode
+import com.trycorder.lcars.model.ModuleCategory
 import com.trycorder.lcars.model.RadarContact
+import com.trycorder.lcars.model.SavedWardriveSession
 import com.trycorder.lcars.model.ServerNode
 import com.trycorder.lcars.model.ServerStatus
 import com.trycorder.lcars.model.ShieldSector
 import com.trycorder.lcars.model.SoundEffect
 import com.trycorder.lcars.model.SystemLogEntry
+import com.trycorder.lcars.model.TerminalLine
+import com.trycorder.lcars.model.TerminalState
 import com.trycorder.lcars.model.TrycorderModule
 import com.trycorder.lcars.model.TrycorderUiState
 import com.trycorder.lcars.model.VoiceCommand
 import com.trycorder.lcars.model.VoiceCommandResult
+import com.trycorder.lcars.model.WardriveFilter
+import com.trycorder.lcars.model.WaveformType
+import com.trycorder.lcars.model.WifiBand
 import com.trycorder.lcars.network.LanCommService
 import com.trycorder.lcars.network.LanIncomingMessage
+import com.trycorder.lcars.network.NetworkMonitorRepository
+import com.trycorder.lcars.rf.LoraConsoleManager
+import com.trycorder.lcars.rf.RfScannerRepository
+import com.trycorder.lcars.rf.WardrivingRepository
 import com.trycorder.lcars.sensors.DeviceSensorRepository
+import com.trycorder.lcars.terminal.LcarsTerminalEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +81,126 @@ class TrycorderViewModel(application: Application) : AndroidViewModel(applicatio
         }
     )
 
+    private val networkMonitorRepository = NetworkMonitorRepository(application.applicationContext)
+    private val terminalEngine = LcarsTerminalEngine(application.applicationContext)
+
+    private val rfScannerRepository = RfScannerRepository(
+        context = application.applicationContext,
+        onDevicesUpdated = { devices ->
+            _uiState.update { it.copy(rfScan = it.rfScan.copy(bluetoothDevices = devices)) }
+        },
+        onUsbLoraUpdated = { usbDevices ->
+            _uiState.update { it.copy(rfScan = it.rfScan.copy(usbLoraDevices = usbDevices)) }
+        },
+        onStatusChanged = { scanning, enabled, message ->
+            _uiState.update {
+                it.copy(
+                    rfScan = it.rfScan.copy(
+                        isBtScanning = scanning,
+                        btAdapterEnabled = enabled,
+                        btStatusMessage = message
+                    )
+                )
+            }
+        }
+    )
+
+    private val wardrivingRepository = WardrivingRepository(
+        context = application.applicationContext,
+        onApsUpdated = { aps, scans ->
+            _uiState.update {
+                it.copy(
+                    wardrive = it.wardrive.copy(
+                        accessPoints = aps,
+                        scanCount = scans
+                    )
+                )
+            }
+        },
+        onGpsUpdated = { gps ->
+            _uiState.update { it.copy(wardrive = it.wardrive.copy(gps = gps)) }
+        },
+        onStatusNote = { note ->
+            _uiState.update { it.copy(wardrive = it.wardrive.copy(statusNote = note)) }
+        }
+    )
+
+    private val frequencyGeneratorEngine = FrequencyGeneratorEngine(
+        onSweepTick = { currentHz, progress, finished ->
+            _uiState.update { state ->
+                state.copy(
+                    freqGen = state.freqGen.copy(
+                        frequencyHz = currentHz,
+                        sweepProgress = if (finished) 0f else progress,
+                        isSweeping = !finished
+                    )
+                )
+            }
+        }
+    )
+
+    private val localPersistence = LocalPersistenceRepository(application.applicationContext)
+
+    private val loraConsoleManager = LoraConsoleManager(
+        context = application.applicationContext,
+        onConnectionChanged = { mode, connecting, name, id, status ->
+            _uiState.update { state ->
+                state.copy(
+                    loraConsole = state.loraConsole.copy(
+                        mode = mode,
+                        isConnecting = connecting,
+                        connectedName = name,
+                        connectedId = id,
+                        statusText = status
+                    )
+                )
+            }
+        },
+        onLineLogged = { line, isRx, isTx ->
+            _uiState.update { state ->
+                val c = state.loraConsole
+                state.copy(
+                    loraConsole = c.copy(
+                        rxPackets = c.rxPackets + if (isRx) 1 else 0,
+                        txPackets = c.txPackets + if (isTx) 1 else 0,
+                        lines = (c.lines + line).takeLast(160)
+                    )
+                )
+            }
+        }
+    )
+
+    private val audioSpectrumAnalyzer = AudioSpectrumAnalyzer(
+        onFrame = { frame ->
+            _uiState.update { state ->
+                val prev = state.spectrum
+                val nextWaterfall = (listOf(frame.bands) + prev.waterfall).take(36)
+                state.copy(
+                    spectrum = prev.copy(
+                        isActive = true,
+                        rmsDbfs = frame.rmsDbfs,
+                        estimatedDbSpl = frame.estimatedDbSpl,
+                        peakDbSpl = maxOf(prev.peakDbSpl, frame.estimatedDbSpl),
+                        dominantHz = frame.dominantHz,
+                        musicalNote = frame.musicalNote,
+                        bands = frame.bands,
+                        peakHoldBands = frame.peakHoldBands,
+                        waterfall = nextWaterfall,
+                        oscilloscope = frame.oscilloscope,
+                        statusNote = "LIVE 2048-PT HANN FFT • 44.1 kHz • 48 LOG BANDS"
+                    )
+                )
+            }
+        },
+        onError = { err ->
+            _uiState.update { state ->
+                state.copy(spectrum = state.spectrum.copy(isActive = false, statusNote = err))
+            }
+            showBanner(err)
+            appendLog("SPECTRUM", err)
+        }
+    )
+
     private val defaultCallsign: String = buildString {
         val model = (Build.MODEL ?: "UNIT")
             .uppercase(Locale.US)
@@ -75,20 +211,44 @@ class TrycorderViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private val _uiState = MutableStateFlow(
-        TrycorderUiState(lanCallsign = defaultCallsign)
+        TrycorderUiState(
+            lanCallsign = defaultCallsign,
+            terminal = TerminalState(workingDir = terminalEngine.defaultDir)
+        )
     )
     val uiState: StateFlow<TrycorderUiState> = _uiState.asStateFlow()
 
     private var sensorJob: Job? = null
     private var recordJob: Job? = null
     private var transportJob: Job? = null
+    private var netMonJob: Job? = null
+    private var terminalJob: Job? = null
 
     init {
+        restorePersistedData()
         startSensorStream()
+        startNetworkMonitorLoop()
         startStardateClock()
         observeLocalAudioState()
+        rfScannerRepository.scanUsbLoraHardware()
         lanCommService.updateIdentity(defaultCallsign, _uiState.value.commFrequency)
         lanCommService.start()
+    }
+
+    private fun restorePersistedData() {
+        val savedSessions = localPersistence.loadWardriveSessions()
+        val savedServers = localPersistence.loadServers()
+        val savedLogs = localPersistence.loadLogs()
+        val savedFavs = localPersistence.loadFavoriteModuleIds()
+        _uiState.update { state ->
+            state.copy(
+                wardrive = state.wardrive.copy(savedSessions = savedSessions),
+                servers = savedServers ?: state.servers,
+                selectedServerId = (savedServers ?: state.servers).firstOrNull()?.id,
+                systemLogs = savedLogs ?: state.systemLogs,
+                favoriteModuleIds = savedFavs ?: state.favoriteModuleIds
+            )
+        }
     }
 
     private fun currentTimeString(): String =
@@ -175,7 +335,9 @@ class TrycorderViewModel(application: Application) : AndroidViewModel(applicatio
             message = message
         )
         _uiState.update { state ->
-            state.copy(systemLogs = (listOf(entry) + state.systemLogs).take(60))
+            val updated = (listOf(entry) + state.systemLogs).take(60)
+            localPersistence.saveLogs(updated)
+            state.copy(systemLogs = updated)
         }
     }
 
@@ -721,6 +883,7 @@ class TrycorderViewModel(application: Application) : AndroidViewModel(applicatio
     // ---- LOGS MODULE ----
     fun clearLogs() {
         audioEngine.play(SoundEffect.BEEP)
+        localPersistence.saveLogs(emptyList())
         _uiState.update { it.copy(systemLogs = emptyList()) }
     }
 
@@ -745,8 +908,10 @@ class TrycorderViewModel(application: Application) : AndroidViewModel(applicatio
         )
         audioEngine.play(SoundEffect.SUCCESS)
         _uiState.update {
+            val updated = it.servers + node
+            localPersistence.saveServers(updated)
             it.copy(
-                servers = it.servers + node,
+                servers = updated,
                 selectedServerId = node.id
             )
         }
@@ -833,8 +998,528 @@ class TrycorderViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    // ---- NETWORK MONITOR MODULE ----
+    private fun startNetworkMonitorLoop() {
+        netMonJob?.cancel()
+        netMonJob = viewModelScope.launch {
+            var prevRx = -1L
+            var prevTx = -1L
+            var prevTs = System.currentTimeMillis()
+            while (isActive) {
+                val snap = networkMonitorRepository.captureSnapshot()
+                val now = System.currentTimeMillis()
+                val dtSec = ((now - prevTs) / 1000f).coerceAtLeast(0.5f)
+                val rxRate = if (prevRx >= 0L && snap.totalRxBytes >= prevRx) {
+                    (snap.totalRxBytes - prevRx) / 1024f / dtSec
+                } else 0f
+                val txRate = if (prevTx >= 0L && snap.totalTxBytes >= prevTx) {
+                    (snap.totalTxBytes - prevTx) / 1024f / dtSec
+                } else 0f
+                prevRx = snap.totalRxBytes
+                prevTx = snap.totalTxBytes
+                prevTs = now
+
+                _uiState.update { state ->
+                    val nm = state.netMon
+                    state.copy(
+                        netMon = nm.copy(
+                            transportType = snap.transportType,
+                            isConnected = snap.isConnected,
+                            isValidated = snap.isValidated,
+                            isUnmetered = snap.isUnmetered,
+                            linkDownMbps = snap.linkDownMbps,
+                            linkUpMbps = snap.linkUpMbps,
+                            rxRateKbps = rxRate,
+                            txRateKbps = txRate,
+                            totalRxMb = snap.totalRxBytes / (1024f * 1024f),
+                            totalTxMb = snap.totalTxBytes / (1024f * 1024f),
+                            rxHistory = (nm.rxHistory.drop(1) + rxRate),
+                            txHistory = (nm.txHistory.drop(1) + txRate),
+                            dnsServers = snap.dnsServers,
+                            interfaces = snap.interfaces
+                        )
+                    )
+                }
+                delay(1000L)
+            }
+        }
+    }
+
+    fun updateNetMonProbeTarget(target: String) {
+        _uiState.update { it.copy(netMon = it.netMon.copy(probeTarget = target)) }
+    }
+
+    fun runNetworkProbe() {
+        val target = _uiState.value.netMon.probeTarget.trim()
+        if (target.isBlank() || _uiState.value.netMon.isProbing) return
+        audioEngine.play(SoundEffect.SCAN)
+        _uiState.update {
+            it.copy(netMon = it.netMon.copy(isProbing = true, probeResult = "PROBING $target..."))
+        }
+        viewModelScope.launch {
+            val result = networkMonitorRepository.probeHost(target)
+            _uiState.update {
+                it.copy(netMon = it.netMon.copy(isProbing = false, probeResult = result))
+            }
+            appendLog("NETMON", "$target -> $result")
+        }
+    }
+
+    fun sweepLanSubnet() {
+        if (_uiState.value.netMon.isSweepingLan) return
+        val ip = _uiState.value.localIpAddress.takeIf { it != "0.0.0.0" }
+            ?: _uiState.value.netMon.interfaces.firstOrNull { it.ipv4 != "--" }?.ipv4
+        if (ip == null) {
+            audioEngine.play(SoundEffect.ERROR)
+            showBanner("NO ACTIVE IPV4 INTERFACE FOR LAN SWEEP")
+            return
+        }
+        audioEngine.play(SoundEffect.SCAN)
+        _uiState.update { it.copy(netMon = it.netMon.copy(isSweepingLan = true)) }
+        showBanner("SWEEPING ${ip.substringBeforeLast('.')}.0/24...")
+        viewModelScope.launch {
+            val hosts = networkMonitorRepository.sweepLocalSubnet(ip)
+            _uiState.update {
+                it.copy(netMon = it.netMon.copy(isSweepingLan = false, lanHosts = hosts))
+            }
+            audioEngine.play(SoundEffect.SUCCESS)
+            appendLog("NETMON", "LAN /24 SWEEP FOUND ${hosts.size} REACHABLE HOSTS")
+            showBanner("LAN SWEEP: ${hosts.size} HOSTS ONLINE")
+        }
+    }
+
+    // ---- TERMINAL EMULATOR MODULE ----
+    fun executeTerminalCommand(rawCommand: String) {
+        val cmd = rawCommand.trim()
+        if (cmd.isEmpty()) return
+        if (cmd.equals("clear", ignoreCase = true)) {
+            clearTerminal()
+            return
+        }
+        audioEngine.play(SoundEffect.BEEP)
+        val promptLine = TerminalLine(
+            id = "cmd-${System.currentTimeMillis()}-${Random.nextInt(100, 999)}",
+            text = "${_uiState.value.terminal.workingDir} $ $cmd",
+            isCommand = true
+        )
+        _uiState.update { state ->
+            state.copy(
+                terminal = state.terminal.copy(
+                    isRunning = true,
+                    lines = (state.terminal.lines + promptLine).takeLast(240),
+                    history = (listOf(cmd) + state.terminal.history.filterNot { it == cmd }).take(25)
+                )
+            )
+        }
+        terminalJob?.cancel()
+        terminalJob = viewModelScope.launch {
+            val res = terminalEngine.execute(
+                rawCommand = cmd,
+                currentDir = _uiState.value.terminal.workingDir,
+                stardate = _uiState.value.stardate
+            )
+            val outLines = res.lines.mapIndexed { i, text ->
+                TerminalLine(
+                    id = "out-${System.currentTimeMillis()}-$i-${Random.nextInt(100, 999)}",
+                    text = text,
+                    isError = res.isError
+                )
+            }
+            _uiState.update { state ->
+                state.copy(
+                    terminal = state.terminal.copy(
+                        workingDir = res.newWorkingDir ?: state.terminal.workingDir,
+                        isRunning = false,
+                        lines = (state.terminal.lines + outLines).takeLast(240)
+                    )
+                )
+            }
+            appendLog("TERM", "$ $cmd")
+        }
+    }
+
+    fun cancelTerminalCommand() {
+        terminalEngine.cancelRunningProcess()
+        terminalJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                terminal = state.terminal.copy(
+                    isRunning = false,
+                    lines = (state.terminal.lines + TerminalLine(
+                        id = "sigint-${System.currentTimeMillis()}",
+                        text = "^C [PROCESS TERMINATED]",
+                        isError = true
+                    )).takeLast(240)
+                )
+            )
+        }
+    }
+
+    fun clearTerminal() {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { state ->
+            state.copy(terminal = state.terminal.copy(lines = emptyList()))
+        }
+    }
+
+    // ---- BLUETOOTH & LORA RF SCANNER MODULE ----
+    fun startRfScan() {
+        audioEngine.play(SoundEffect.SCAN)
+        rfScannerRepository.startBluetoothAndLoraScan()
+        appendLog("RFSCAN", "BLUETOOTH + LORA RF DISCOVERY ENGAGED")
+    }
+
+    fun stopRfScan() {
+        audioEngine.play(SoundEffect.BEEP)
+        rfScannerRepository.stopScan()
+        appendLog("RFSCAN", "RF DISCOVERY STANDBY")
+    }
+
+    fun refreshUsbLora() {
+        audioEngine.play(SoundEffect.BEEP)
+        rfScannerRepository.scanUsbLoraHardware()
+        val count = _uiState.value.rfScan.usbLoraDevices.size
+        showBanner("USB-OTG SCAN: $count DEVICE(S) DETECTED")
+    }
+
+    fun selectLoraBand(band: String) {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(rfScan = it.rfScan.copy(loraBandRegion = band)) }
+        appendLog("RFSCAN", "LORA REGION BAND SET: $band")
+    }
+
+    fun clearRfDevices() {
+        audioEngine.play(SoundEffect.BEEP)
+        rfScannerRepository.clearResults()
+    }
+
+    // ---- WARDRIVING (WiGLE.net v1.4) & GPS MODULE ----
+    fun startGpsTracking() {
+        wardrivingRepository.startLocationTracking()
+    }
+
+    fun startWardrive() {
+        audioEngine.play(SoundEffect.SCAN)
+        _uiState.update { it.copy(wardrive = it.wardrive.copy(isActive = true)) }
+        wardrivingRepository.startWardrive()
+        appendLog("WARDRIVE", "WI-FI + GPS WARDRIVING SESSION ACTIVE (WIGLE v1.4)")
+        showBanner("WARDRIVING ACTIVE — LOGGING WI-FI & GPS")
+    }
+
+    fun stopWardrive() {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(wardrive = it.wardrive.copy(isActive = false)) }
+        wardrivingRepository.stopWardrive()
+        appendLog("WARDRIVE", "WARDRIVING PAUSED (${_uiState.value.wardrive.accessPoints.size} APS)")
+        showBanner("WARDRIVING PAUSED")
+    }
+
+    fun clearWardriveSession() {
+        audioEngine.play(SoundEffect.BEEP)
+        wardrivingRepository.clearSession()
+        appendLog("WARDRIVE", "WARDRIVE AP LOG CLEARED")
+    }
+
+    fun setWardriveFilter(filter: WardriveFilter) {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(wardrive = it.wardrive.copy(activeFilter = filter)) }
+    }
+
+    fun setWardriveSearch(query: String) {
+        _uiState.update { it.copy(wardrive = it.wardrive.copy(searchQuery = query)) }
+    }
+
+    fun buildWigleCsv(): String = wardrivingRepository.buildWigleCsv()
+
+    fun notifyExportResult(message: String, success: Boolean) {
+        audioEngine.play(if (success) SoundEffect.SUCCESS else SoundEffect.ERROR)
+        showBanner(message)
+        appendLog("WARDRIVE", message)
+    }
+
+    fun notifyPermissionNotice(message: String) {
+        audioEngine.play(SoundEffect.ERROR)
+        showBanner(message)
+        appendLog("SYSTEM", message)
+    }
+
+    // ---- EMBEDDED GOOGLE MAPS MODULE ----
+    fun selectMapMode(mode: LcarsMapMode) {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(maps = it.maps.copy(mapMode = mode)) }
+    }
+
+    fun toggleMapWardrivePins() {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(maps = it.maps.copy(showWardrivePins = !it.maps.showWardrivePins)) }
+    }
+
+    // ---- PRECISION FREQUENCY GENERATOR MODULE ----
+    fun toggleFreqGenOutput() {
+        val next = !_uiState.value.freqGen.isPlaying
+        if (next) {
+            val fg = _uiState.value.freqGen
+            frequencyGeneratorEngine.setFrequency(fg.frequencyHz)
+            frequencyGeneratorEngine.setWaveform(fg.waveform)
+            frequencyGeneratorEngine.setAmplitude(fg.amplitude)
+            frequencyGeneratorEngine.start()
+            _uiState.update { it.copy(freqGen = it.freqGen.copy(isPlaying = true, isSweeping = false)) }
+            appendLog("FREQGEN", "SIGNAL OUTPUT ON: ${String.format(Locale.US, "%.1f", fg.frequencyHz)} Hz (${fg.waveform.label})")
+        } else {
+            frequencyGeneratorEngine.stop()
+            _uiState.update { it.copy(freqGen = it.freqGen.copy(isPlaying = false, isSweeping = false, sweepProgress = 0f)) }
+            appendLog("FREQGEN", "SIGNAL OUTPUT MUTED")
+        }
+    }
+
+    fun setFreqGenFrequency(hz: Float) {
+        val clamped = hz.coerceIn(20f, 20000f)
+        frequencyGeneratorEngine.setFrequency(clamped)
+        _uiState.update { it.copy(freqGen = it.freqGen.copy(frequencyHz = clamped)) }
+    }
+
+    fun setFreqGenWaveform(waveform: WaveformType) {
+        audioEngine.play(SoundEffect.BEEP)
+        frequencyGeneratorEngine.setWaveform(waveform)
+        _uiState.update { it.copy(freqGen = it.freqGen.copy(waveform = waveform)) }
+    }
+
+    fun setFreqGenAmplitude(amplitude: Float) {
+        val clamped = amplitude.coerceIn(0f, 1f)
+        frequencyGeneratorEngine.setAmplitude(clamped)
+        _uiState.update { it.copy(freqGen = it.freqGen.copy(amplitude = clamped)) }
+    }
+
+    fun startFreqGenSweep() {
+        val fg = _uiState.value.freqGen
+        frequencyGeneratorEngine.setWaveform(fg.waveform)
+        frequencyGeneratorEngine.setAmplitude(fg.amplitude)
+        frequencyGeneratorEngine.startSweep(fg.sweepStartHz, fg.sweepEndHz, fg.sweepDurationSec)
+        _uiState.update {
+            it.copy(freqGen = it.freqGen.copy(isPlaying = true, isSweeping = true, sweepProgress = 0f))
+        }
+        appendLog("FREQGEN", "LOG SWEEP ${fg.sweepStartHz.toInt()} Hz -> ${fg.sweepEndHz.toInt()} Hz (${fg.sweepDurationSec}s)")
+    }
+
+    fun setFreqGenSweepStart(hz: Float) {
+        val clamped = hz.coerceIn(20f, 19500f)
+        _uiState.update {
+            it.copy(
+                freqGen = it.freqGen.copy(
+                    sweepStartHz = clamped,
+                    sweepEndHz = maxOf(it.freqGen.sweepEndHz, clamped + 50f).coerceAtMost(20000f)
+                )
+            )
+        }
+    }
+
+    fun setFreqGenSweepEnd(hz: Float) {
+        val clamped = hz.coerceIn(50f, 20000f)
+        _uiState.update {
+            it.copy(
+                freqGen = it.freqGen.copy(
+                    sweepEndHz = clamped,
+                    sweepStartHz = minOf(it.freqGen.sweepStartHz, clamped - 30f).coerceAtLeast(20f)
+                )
+            )
+        }
+    }
+
+    // ---- RAIL CATEGORY GROUPING & QUICK FAVORITES ----
+    fun selectModuleCategory(category: ModuleCategory) {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun toggleFavoriteModule(module: TrycorderModule) {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { state ->
+            val next = if (module.id in state.favoriteModuleIds) {
+                state.favoriteModuleIds - module.id
+            } else {
+                state.favoriteModuleIds + module.id
+            }
+            localPersistence.saveFavoriteModuleIds(next)
+            state.copy(favoriteModuleIds = next)
+        }
+        val pinned = module.id in _uiState.value.favoriteModuleIds
+        showBanner(if (pinned) "${module.label} PINNED TO FAVORITES" else "${module.label} REMOVED FROM FAVORITES")
+    }
+
+    // ---- LIVE LORA / MESHTASTIC BLE GATT & USB-OTG SERIAL CONSOLE ----
+    fun connectBleLoraNode(address: String, displayName: String) {
+        audioEngine.play(SoundEffect.SCAN)
+        loraConsoleManager.connectBleDevice(address, displayName)
+        appendLog("RFSCAN", "OPENING BLE GATT CONSOLE -> $displayName ($address)")
+    }
+
+    fun connectUsbLoraDevice(deviceName: String) {
+        audioEngine.play(SoundEffect.SCAN)
+        loraConsoleManager.connectUsbDevice(deviceName)
+        appendLog("RFSCAN", "OPENING USB-OTG SERIAL CONSOLE -> $deviceName")
+    }
+
+    fun disconnectLoraConsole() {
+        audioEngine.play(SoundEffect.BEEP)
+        loraConsoleManager.disconnect()
+        appendLog("RFSCAN", "LORA SERIAL CONSOLE DISCONNECTED")
+    }
+
+    fun sendLoraPayload(payload: String) {
+        audioEngine.play(SoundEffect.BEEP)
+        loraConsoleManager.sendPayload(payload)
+    }
+
+    fun clearLoraConsole() {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(loraConsole = it.loraConsole.copy(lines = emptyList())) }
+    }
+
+    // ---- WI-FI CHANNEL ANALYZER & SAVED WARDRIVE SESSIONS ----
+    fun setWardriveBand(band: WifiBand) {
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(wardrive = it.wardrive.copy(selectedBand = band)) }
+    }
+
+    fun saveCurrentWardriveSession() {
+        val aps = _uiState.value.wardrive.accessPoints
+        if (aps.isEmpty()) {
+            audioEngine.play(SoundEffect.ERROR)
+            showBanner("NO APS TO SAVE YET")
+            return
+        }
+        val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date())
+        val geoAps = aps.filter { it.latitude != null && it.longitude != null }
+        val centerLat = geoAps.mapNotNull { it.latitude }.takeIf { it.isNotEmpty() }?.average()
+        val centerLon = geoAps.mapNotNull { it.longitude }.takeIf { it.isNotEmpty() }?.average()
+        val session = SavedWardriveSession(
+            id = "wd-${System.currentTimeMillis()}",
+            name = "SWEEP $stamp (${aps.size} AP)",
+            savedAt = currentDateTimeString(),
+            apCount = aps.size,
+            openCount = aps.count { it.authSummary == "OPEN" },
+            wpa3Count = aps.count { it.authSummary == "WPA3" },
+            centerLat = centerLat,
+            centerLon = centerLon,
+            accessPoints = aps
+        )
+        val updated = (listOf(session) + _uiState.value.wardrive.savedSessions).take(30)
+        localPersistence.saveWardriveSessions(updated)
+        _uiState.update {
+            it.copy(
+                wardrive = it.wardrive.copy(
+                    savedSessions = updated,
+                    loadedSessionName = session.name
+                )
+            )
+        }
+        audioEngine.play(SoundEffect.SUCCESS)
+        appendLog("WARDRIVE", "SAVED LOCAL SESSION: ${session.name}")
+        showBanner("WARDRIVE SESSION SAVED (${aps.size} APS)")
+    }
+
+    fun loadWardriveSessionToMap(session: SavedWardriveSession) {
+        audioEngine.play(SoundEffect.SUCCESS)
+        wardrivingRepository.loadAccessPoints(session.accessPoints, session.name)
+        _uiState.update { state ->
+            val nextGps = if (session.centerLat != null && session.centerLon != null) {
+                state.wardrive.gps.copy(
+                    hasFix = true,
+                    latitude = session.centerLat,
+                    longitude = session.centerLon,
+                    provider = "ARCHIVE"
+                )
+            } else {
+                state.wardrive.gps
+            }
+            state.copy(
+                currentModule = TrycorderModule.MAPS,
+                wardrive = state.wardrive.copy(
+                    accessPoints = session.accessPoints,
+                    gps = nextGps,
+                    loadedSessionName = session.name
+                )
+            )
+        }
+        appendLog("WARDRIVE", "LOADED ARCHIVED SESSION ONTO MAPS: ${session.name}")
+        showBanner("LOADED ${session.apCount} APS ONTO MAPS")
+    }
+
+    fun deleteWardriveSession(sessionId: String) {
+        audioEngine.play(SoundEffect.BEEP)
+        val updated = _uiState.value.wardrive.savedSessions.filterNot { it.id == sessionId }
+        localPersistence.saveWardriveSessions(updated)
+        _uiState.update { it.copy(wardrive = it.wardrive.copy(savedSessions = updated)) }
+        appendLog("WARDRIVE", "DELETED SAVED SESSION")
+        showBanner("SAVED SESSION REMOVED")
+    }
+
+    // ---- REAL-TIME AUDIO FFT SPECTRAL ANALYZER & dB SPL METER ----
+    fun startSpectrumAnalyzer() {
+        audioEngine.play(SoundEffect.SCAN)
+        _uiState.update {
+            it.copy(
+                spectrum = it.spectrum.copy(
+                    isActive = true,
+                    isFrozen = false,
+                    statusNote = "INITIALIZING 44.1 kHz MICROPHONE FFT ENGINE..."
+                )
+            )
+        }
+        audioSpectrumAnalyzer.start()
+        appendLog("SPECTRUM", "REAL-TIME 2048-PT FFT SPECTRAL ANALYZER ENGAGED")
+    }
+
+    fun stopSpectrumAnalyzer() {
+        audioSpectrumAnalyzer.stop()
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update {
+            it.copy(
+                spectrum = it.spectrum.copy(
+                    isActive = false,
+                    isFrozen = false,
+                    statusNote = "STANDBY — TAP START ANALYZER FOR LIVE 2048-PT FFT & WATERFALL"
+                )
+            )
+        }
+        appendLog("SPECTRUM", "SPECTRAL ANALYZER STANDBY")
+    }
+
+    fun toggleSpectrumFreeze() {
+        val next = !_uiState.value.spectrum.isFrozen
+        audioSpectrumAnalyzer.setFrozen(next)
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update { it.copy(spectrum = it.spectrum.copy(isFrozen = next)) }
+    }
+
+    fun resetSpectrumPeak() {
+        audioSpectrumAnalyzer.resetPeakHold()
+        audioEngine.play(SoundEffect.BEEP)
+        _uiState.update {
+            it.copy(
+                spectrum = it.spectrum.copy(
+                    peakDbSpl = it.spectrum.estimatedDbSpl,
+                    peakHoldBands = List(48) { 0f }
+                )
+            )
+        }
+    }
+
+    fun setSpectrumGainBoostDb(db: Float) {
+        val clamped = db.coerceIn(-12f, 24f)
+        audioSpectrumAnalyzer.setGainBoostDb(clamped)
+        _uiState.update { it.copy(spectrum = it.spectrum.copy(gainBoostDb = clamped)) }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        netMonJob?.cancel()
+        terminalEngine.cancelRunningProcess()
+        audioSpectrumAnalyzer.release()
+        loraConsoleManager.release()
+        rfScannerRepository.stopScan()
+        wardrivingRepository.release()
+        frequencyGeneratorEngine.release()
         lanCommService.release()
         localAudioPlayer.release()
         audioEngine.release()
